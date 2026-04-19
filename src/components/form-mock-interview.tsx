@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import { toast } from "sonner";
+import { generateAIResponse } from "@/lib/chatSession";
 import { Loader, Trash2 } from "lucide-react";
 import {
   addDoc,
@@ -32,20 +33,10 @@ import {
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
-// ✅ Zod schema
 const formSchema = z.object({
-  position: z
-    .string()
-    .min(1, "Position is required")
-    .max(100, "Position must be 100 characters or less"),
+  position: z.string().min(1, "Position is required").max(100),
   description: z.string().min(10, "Description is required"),
-  // ⚠️ Using z.coerce.number() so form input (string) converts safely to number
-  experience: z.coerce
-    .number({
-      required_error: "Experience is required",
-      invalid_type_error: "Experience must be a number",
-    })
-    .min(0, "Experience cannot be negative"),
+  experience: z.number().min(0, "Experience cannot be negative"), // ✅ NO coerce
   techStack: z.string().min(1, "Tech stack is required"),
 });
 
@@ -60,16 +51,15 @@ export const FormMockInterview = ({ initialData }: FormMockInterviewProps) => {
   const { userId } = useAuth();
   const [loading, setLoading] = useState(false);
 
-  const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
-    defaultValues:
-      initialData || {
-        position: "",
-        description: "",
-        experience: 0,
-        techStack: "",
-      },
-  });
+ const form = useForm<FormData>({
+  resolver: zodResolver(formSchema),
+  defaultValues: {
+    position: initialData?.position ?? "",
+    description: initialData?.description ?? "",
+    experience: initialData?.experience ?? 0,
+    techStack: initialData?.techStack ?? "",
+  },
+});
 
   const { isValid, isSubmitting } = form.formState;
 
@@ -102,7 +92,7 @@ export const FormMockInterview = ({ initialData }: FormMockInterviewProps) => {
   };
 
   // 🤖 Generate questions using Gemini / AI
-  const generateAiResponse = async (data: FormData) => {
+  const generateInterviewQuestions = async (data: FormData) => {
     const prompt = `
       As an experienced prompt engineer, generate a JSON array containing 5 technical interview questions with detailed answers.
       Each object should have the fields "question" and "answer", formatted as:
@@ -119,8 +109,8 @@ export const FormMockInterview = ({ initialData }: FormMockInterviewProps) => {
       Output only the JSON array (no text outside it).
     `;
 
-    const aiResult = await chatSession.sendMessage(prompt);
-    return cleanAiResponse(aiResult.response.text());
+    const text = await generateAIResponse(prompt);
+     return cleanAiResponse(text);
   };
 
   // 📝 Handle form submission
@@ -128,7 +118,7 @@ export const FormMockInterview = ({ initialData }: FormMockInterviewProps) => {
     try {
       setLoading(true);
 
-      const aiResult = await generateAiResponse(data);
+      const aiResult = await generateInterviewQuestions(data); 
 
       if (initialData) {
         // Update existing interview
@@ -184,9 +174,11 @@ export const FormMockInterview = ({ initialData }: FormMockInterviewProps) => {
       <div className="mt-4 flex items-center justify-between w-full">
         <Headings title={title} isSubHeading />
         {initialData && (
-          <Button size="icon" variant="ghost">
-            <Trash2 className="min-w-4 min-h-4 text-red-500" />
-          </Button>
+          <Button asChild size="icon" variant="ghost">
+            <span>
+              <Trash2 className="min-w-4 min-h-4 text-red-500" />
+            </span>
+            </Button>
         )}
       </div>
 

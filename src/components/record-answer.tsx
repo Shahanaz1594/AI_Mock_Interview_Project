@@ -27,6 +27,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "@/config/firebase.config";
+import { generateAIResponse } from "@/lib/chatSession";
 
 interface RecordAnswerProps {
   question: { question: string; answer: string };
@@ -119,13 +120,16 @@ export const RecordAnswer = ({
     `;
 
     try {
-      const aiResult = await chatSession.sendMessage(prompt);
+  const text = await generateAIResponse(prompt);
 
-      const parsedResult: AIResponse = cleanJsonResponse(
-        aiResult.response.text()
-      );
-      return parsedResult;
-    } catch (error) {
+  if (!text) {
+    throw new Error("AI returned empty response");
+  }
+
+  const parsedResult: AIResponse = cleanJsonResponse(text);
+
+  return parsedResult;
+}  catch (error) {
       console.log(error);
       toast("Error", {
         description: "An error occurred while generating feedback.",
@@ -153,11 +157,13 @@ export const RecordAnswer = ({
     try {
       // query the firbase to check if the user answer already exists for this question
 
-      const userAnswerQuery = query(
-        collection(db, "userAnswers"),
-        where("userId", "==", userId),
-        where("question", "==", currentQuestion)
-      );
+    const userAnswerQuery = query(
+  collection(db, "userAnswers"),
+  where("userId", "==", userId),
+  where("mockIdRef", "==", interviewId),
+  where("question", "==", currentQuestion)
+);
+
 
       const querySnap = await getDocs(userAnswerQuery);
 
